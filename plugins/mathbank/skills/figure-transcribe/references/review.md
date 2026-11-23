@@ -7,7 +7,7 @@
 | 대상 | 읽기 | 쓰기 |
 | --- | --- | --- |
 | 등록 문항의 코드 없는 그림 | `figure_transcribe_read(mode:"missing")` | `figure_transcribe_apply` |
-| 등록 문항의 DRAFT·FAILED 재전사 | `figure_transcribe_read(mode:"retranscribe")` — 이전 코드·사유도 확인 | 같은 assetId에 `figure_transcribe_apply` |
+| 등록 문항의 재전사(「재전사 필요」·FAILED) | `figure_transcribe_read(mode:"retranscribe")` — 이전 코드·사유(RETRANSCRIBE 의 figureNote 는 사람이 적은 고칠 점)도 확인. DRAFT 한 장은 `figure_transcribe_read({assetId})` | 같은 assetId에 `figure_transcribe_apply`(적재하면 DRAFT) |
 | 등록 전 추출 이력 | `extract_job_get(jobId, mode:"all")`로 항목과 기존 코드 확인, `extract_pages_read`로 해당 원본 쪽 확인 | 같은 jobId·index에 `extract_job_items_update` |
 | 사람이 승인한 READY 그림 | `problem_figures_read`로 원본과 현재 그림 확인 | 이 스킬에서 덮어쓰거나 READY로 승인하지 않는다. 차이를 보고한다 |
 

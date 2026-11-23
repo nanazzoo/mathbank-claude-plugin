@@ -1,9 +1,9 @@
+> ⚠ **플러그인판 한계**: 렌더 눈 대조(`scripts/render_figure_dsl.ts`)·벡터 초안·`figure_mcp_apply.py` 는 문제은행 레포가 있어야 돈다. 레포 없는 PC 에서는 MCP 도구(`figure_transcribe_read`/`_apply`)만으로 전사·dryRun 까지 하고, 렌더 대조는 건너뛴 사실을 README 에 적는다.
+
 ---
 name: figure-transcribe
 description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 PNG를 만들거나, MCP로 문제은행 그림을 전사·재검수할 때 사용한다. '그림 전사', '그림 다시 확인', '색상이 이상해', '그림 전사 이어서', '그림 판정관만 다시'에 적용한다. 지면 문항 전체 추출은 manual-extract."
 ---
-
-> ⚠ **플러그인판 한계**: 렌더 눈 대조(`scripts/render_figure_dsl.ts`)·벡터 초안·`figure_mcp_apply.py` 는 문제은행 레포가 있어야 돈다. 레포 없는 PC 에서는 MCP 도구(`figure_transcribe_read`/`_apply`)만으로 전사·dryRun 까지 하고, 렌더 대조는 건너뛴 사실을 README 에 적는다.
 
 # 그림 전사 — 배치 오케스트레이터
 
@@ -22,12 +22,13 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 
 | 에이전트             | 언제         | 수     | 모델   | 산출                                                    |
 | -------------------- | ------------ | ------ | ------ | ------------------------------------------------------- |
-| `figure-transcriber` | 범위 확정 후 | **≤3** | opus   | `<out>/out/<구분>.jsonl` · `<out>/render/<assetId>.png` |
+| `figure-transcriber` | 범위 확정 후 | **≤6** | opus   | `<out>/out/<구분>.jsonl` · `<out>/render/<assetId>.png` |
 | `figure-judge`       | DRAFT 적재 후 | 1      | sonnet | `<out>/review/verdicts.jsonl` · `<out>/review/README.md` |
 
 - 모델: 전사는 원본 판독·좌표 실측·DSL 작성이라 opus. 판정은 원본↔렌더 **눈 대조**(스크린샷 판독)라 CLAUDE.md
   토큰 원칙대로 sonnet. 판정관이 명백한 결함을 놓치는 일이 반복되면 opus 로 올리고 변경 이력에 남긴다.
-- 전사관 3명 상한(CLAUDE.md 토큰 원칙). 한 명이 한 배치에 **최대 20건**(MCP 한 번 상한과 같다).
+- 전사관 **6명 상한**(2026-11-23 사용자 결정 — 이 하네스만 CLAUDE.md 토큰 원칙의 3명 상한을 넘긴다. 총 토큰은 같고 시간이 준다). 한 명이 한 배치에 **최대 20건**(MCP 한 번 상한과 같다).
+- **품질 기준은 전사관 정의(`figure-transcriber` 원칙 9)에 있다** — 그래프는 함수식 `curve`, 원본 그대로·문제 있는 그림만 개선, 눈 대조 6항목, 굵기 출발값, 치수 글자는 `dim` label. 브리프에 사용자의 배치별 지시가 있으면 `<out>/README.md` 「사용자 지침」에 적어 가리킨다.
 - 그림 공통 함정은 `references/lessons.md` — **전사관·판정관 브리프에 반드시 가리킨다.**
 - 라벨 재검수는 F-36~38과 `references/review.md`의 글자 중심·anchor·원본 크기·glyphPx 기준으로 진행한다. 작업 기록에는 이번 전사 주체·방식·규칙 버전을 남기고, 추출 잡 모델과 그림의 최종 전사자를 구분한다.
 - 어휘(요소·필드·한계값)의 단일 소스는 `figure_transcribe_read` 가 주는 `rules` 다. 스킬·에이전트에 어휘를 베껴 적지 않는다
@@ -54,7 +55,8 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 
 ## Phase 0. 컨텍스트 확인 (메인)
 
-0. **대상 분기**: 신규 자산 / DRAFT·FAILED 재전사 / 등록 전 추출 잡을 구분한다. 기존 그림 재검수는
+0. **대상 분기**: 신규 자산 / 재전사(「재전사 필요」 RETRANSCRIBE·FAILED — `mode:"retranscribe"` 목록. DRAFT 는 목록에 없고
+   한 장 지정 `figure_transcribe_read({assetId})` 로만) / 등록 전 추출 잡을 구분한다. 기존 그림 재검수는
    [references/review.md](references/review.md)의 도구 경로로 바로 진행한다. READY는 읽고 차이를 보고할 뿐 덮어쓰지 않는다.
    사용자가 정한 범위와 저장 승인은 유지하며, 재검수 때문에 새 잡을 만들거나 문항을 등록하지 않는다.
 1. **선택한 대상의 도구 확인**: 자산은 `figure_transcribe_read/apply`, 등록 전 잡은 `extract_job_get/items_update`와
@@ -71,7 +73,7 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
    - "판정관만 다시" → Phase 4 만.
 5. **범위 제안**: 장부(없으면 `document_list` 의 문서마다 `figure_transcribe_read(documentId, limit:1)` 의 `total`)에서
    남은 수가 큰 **문제집(쎈·RPM)부터** 고른다 — 크롭이 나쁜 AI허브 자산이 id 앞쪽에 몰려 있다(HANDOFF 09-15).
-   구분 ≤3: 한 문서가 크면 한 문서를 커서 구간으로 나누지 말고 **문서 단위**로 준다(구간을 나누면 건너뛴 그림 때문에
+   구분 ≤6: 한 문서가 크면 한 문서를 커서 구간으로 나누지 말고 **문서 단위**로 준다(구간을 나누면 건너뛴 그림 때문에
    구간 경계가 어긋난다). 문서·구분·배치 폴더명을 **한 번에 보여 주고 확인받는다**(CLAUDE.md: 혼자 결정하지 않는다).
    폴더명: `docs/claude/YYYY-MM-DD-그림전사-<교재약칭들>-<n>`.
 
@@ -95,7 +97,7 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 `pdf` 칸은 `document_get`으로 현재 문서명·원본 파일을 확인하고, 같은 파일·쪽임을 대조한 벡터 문서에만 적는다.
 문서 번호에 교재명이나 PDF 경로를 고정하지 않는다. 확인된 로컬 파일이 없거나 래스터 문서면 비우고 MCP 이미지로 간다.
 
-## Phase 2. 전사 — `figure-transcriber` ≤3명 병렬
+## Phase 2. 전사 — `figure-transcriber` ≤6명 병렬
 
 구분마다 한 명, `run_in_background: true` 로 한 메시지에 함께 띄운다.
 브리프(짧게, 경로만): `<out>` · 구분 문자 · 문서 id · 시작 커서 · 목표 건수 · `references/lessons.md`.
@@ -123,6 +125,12 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 
 ## Phase 3. 사전 점검 → 적재 (메인)
 
+0. **적재 전 전/후 비교(2026-11-23 사용자 지시 — 건너뛰지 않는다)**:
+   `python -I scripts/figure_compare_sheet.py <out> A B C …` → `render/compare.html`(사람용)과 `render/sheets/sheetNN.png`(4쌍씩)를 만든다.
+   원본은 `problem_figures_read`, 렌더는 **확정 코드**를 `figure_render({assetId, code})` 로 다시 그린 것이다(전사관의 `render/<id>.png` 는 확정 전 미리보기일 수 있다).
+   메인이 시트를 **전부** Read 해 전사관 원칙 9의 6항목으로 눈 대조하고, 어긋난 자산만 그 전사관에게 `SendMessage` 로 돌려보낸다(한 바퀴).
+   그 뒤 `compare.html` 을 사용자에게 열어 주고(`start "" <경로>`) **확인받은 뒤에만** 적재한다. 남은 차이와 렌더러 한계는 숨기지 않고 적는다.
+
 1. 구분별 수치를 모은다: `fix`(코드 씀)·`unsupported`(사유별)·dryRun 거부·렌더 대조 2회 실패.
 2. dryRun 거부가 남은 구분 → 그 전사관에게 **그 assetId 만** 1회 재호출. 재검 루프는 한 바퀴(CLAUDE.md).
 3. 구분별 fix/unsupported/거부 수를 확인한다. 요청·이전 승인에 보완 저장이 포함되면 그 범위에서 진행한다.
@@ -141,9 +149,11 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 판정관은 문항마다 `problem_figures_read` 의 원본과 `figure_render({assetId})`(저장본을 서버가 다시 그린 그림)를 대조해 `approve` / `fix` / `keep_original`
 을 `review/verdicts.jsonl` 에 쓴다. **적재·승인은 하지 않는다.** 10줄 보고.
 
-- `fix` → 그 구분 전사관에게 `SendMessage`(판정관 note 를 그대로) → 고친 코드 재렌더·dryRun·jsonl 줄 교체 →
-  **메인이 적재**(`figure_mcp_apply.py <out> <구분> --ids=<id,…> --apply` → `.reloaded.txt`). 한 바퀴만.
-  두 번째에도 판정관 기준을 못 넘으면 `keep_original` 로 돌린다.
+- `fix` → **메인이 `figure_retranscribe_mark`**(assetIds=fix id 들, note=판정관 note 한 줄, dryRun 확인 → dryRun:false)로
+  「재전사 필요」를 표시한다 — 검수 화면 「재전사 필요」 탭에 쌓이고 승인(`figure_approve`)은 표시를 풀기 전까지 409 다.
+  이어서 그 구분 전사관에게 `SendMessage`(판정관 note 를 그대로) → 고친 코드 재렌더·dryRun·jsonl 줄 교체 →
+  **메인이 적재**(`figure_mcp_apply.py <out> <구분> --ids=<id,…> --apply` → `.reloaded.txt`, 적재하면 DRAFT 로 돌아오고 메모는 지워진다). 한 바퀴만.
+  두 번째에도 판정관 기준을 못 넘으면 `keep_original` 로 돌리고, 다음 배치로 미룰 것이면 표시를 다시 건다(사람이 탭에서 본다).
 - `keep_original` → 승인 목록에서 뺀다(DRAFT 로 두면 원본 PNG 가 계속 나간다).
 - 메인은 [references/review.md](references/review.md)에 따라 저장 후 여러 그림을 같은 실제 화면에서 대조한다.
   단독 렌더만 맞으면 `코드 검증 완료`, 브라우저를 못 봤으면 `실제 표시 미확인`으로 보고에 남긴다(승인 목록에서는 빼지 않는다 — 2026-11-19 결정).
@@ -169,13 +179,15 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 ## 데이터 흐름
 
 ```
-장부(문서별 커서) ─► README 구분 표(≤3, 문서 단위)
+장부(문서별 커서) ─► README 구분 표(≤6, 문서 단위)
       │
-transcriber×≤3 ─► figure_transcribe_read(documentId, afterAssetId) ─► DSL ─► render_figure_dsl --size ─► 눈 대조
+transcriber×≤6 ─► figure_transcribe_read(documentId, afterAssetId) ─► DSL ─► render_figure_dsl --size ─► 눈 대조
       │                                                                         └─► figure_transcribe_apply(dryRun)
       └─► out/<구분>.jsonl · render/<id>.png ─► README 진행 로그
       │
-⛔ 사용자 승인 ─► 메인이 apply(dryRun:false) = DRAFT
+figure_compare_sheet.py ─► 메인 전수 눈 대조 ─► compare.html
+      │
+⛔ 사용자 확인 ─► 메인이 apply(dryRun:false) = DRAFT
       │
 judge ─► problem_figures_read(원본) ↔ figure_render({assetId}) ─► review/verdicts.jsonl
       │            └─ fix ─► transcriber 1회 수정 ─► 재적재

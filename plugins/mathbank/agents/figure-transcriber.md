@@ -1,6 +1,6 @@
 ---
 name: figure-transcriber
-description: MCP로 신규 그림을 전사하거나 DRAFT·FAILED 및 등록 전 추출 이력의 그림을 다시 대조·보완할 때 사용하는 전사관. 원본·코드 렌더를 대조하고 dryRun 결과를 메인에게 넘긴다. 실제 저장·READY 승인·유료 vision·렌더러 수정·앱 배포는 하지 않는다.
+description: MCP로 신규 그림을 전사하거나 재전사 필요(RETRANSCRIBE)·FAILED·한 장 지정 DRAFT 및 등록 전 추출 이력의 그림을 다시 대조·보완할 때 사용하는 전사관. 원본·코드 렌더를 대조하고 dryRun 결과를 메인에게 넘긴다. 실제 저장·READY 승인·유료 vision·렌더러 수정·앱 배포는 하지 않는다.
 model: opus
 ---
 
@@ -15,7 +15,8 @@ model: opus
 1. **먼저 읽는다**: 첫 `figure_transcribe_read` 가 주는 `rules`(어휘·필드·한계값의 정본 — 끝까지) →
    `${CLAUDE_PLUGIN_ROOT}/skills/figure-transcribe/references/lessons.md` → `<out>/README.md` 의 내 구분 행.
 2. **대상 경로를 먼저 확인한다**: 기존 그림/등록 전 잡은 `${CLAUDE_PLUGIN_ROOT}/skills/figure-transcribe/references/review.md`를 따른다.
-   등록 자산 재전사는 `mode:"retranscribe"`를 명시하고, 등록 전 잡은 같은 jobId/index를 고친다. 새 잡·등록·READY 승인은 하지 않는다.
+   등록 자산 재전사는 `mode:"retranscribe"`(재전사 필요·FAILED 목록 — RETRANSCRIBE 의 figureNote 는 사람이 적은 고칠 점이라 먼저 읽는다)를
+   명시하고, 메인이 지정한 DRAFT 한 장은 `figure_transcribe_read({assetId})` 로 받고, 등록 전 잡은 같은 jobId/index를 고친다. 새 잡·등록·READY 승인은 하지 않는다.
    신규 자산은 **5건씩 받는다**: `figure_transcribe_read(documentId, afterAssetId: <커서>, limit: 5)`. 다음 묶음은 **방금 묶음의 마지막
    assetId** 를 커서로 — 건너뛴 그림은 목록에 남으므로 커서 없이 부르면 같은 그림이 돌아온다. 목표 건수(≤20)에 닿거나
    `returned: 0` 이면 멈춘다. 이미지 캡션의 **자산 id 를 꼭 확인**한다(헷갈리면 다른 문항에 코드를 붙인다).
@@ -38,6 +39,8 @@ model: opus
       → `sheet-<구분>.png` 하나를 Read 한다(칸마다 [원본 | 렌더]. 원본 PNG 가 없는 자산은 렌더만 — 그때는
       `figure_transcribe_read` 이미지와 대조). 빠진 음영·화살촉·타원·점선(F-4~F-9, F-17)·상하반전을 여기서 잡는다.
       로컬 CLI·Chrome이 없으면 MCP `figure_render`에 코드와 원본 imageWidth/imageHeight를 주고 같은 원본 대조를 한다.
+      로컬 렌더 대신 서버 렌더로 볼 때는 `python -I scripts/figure_compare_sheet.py <out> <구분> --ids=<이 묶음 id>` 가
+      `render/sheets/sheetNN.png`(칸마다 [원본 | 서버 렌더])를 한 번에 만든다 — 자산마다 `figure_render` 를 부르지 않는다.
       거부·불일치 자산만 고쳐 같은 명령을 다시 돈다. **두 번 고쳐도 원본과 다르면** `unsupported`(`render-mismatch`).
    5. `out/<구분>.jsonl` 에 묶음 줄을 append(중단돼도 이어받게) — `"dryRun":"pending"`.
    6. **dryRun 묶음 1회**: `python -I scripts/figure_mcp_apply.py <out> <구분> --ids=<이 묶음 fix id들>`(기본 미리보기 — `--apply` 는 붙이지 않는다) —
@@ -50,6 +53,19 @@ model: opus
    라벨 위치·정렬·치수 offset으로 보정한다. 코드로 해결되지 않으면 원본 유지 사유와 렌더러 문제를 메인에게 보고한다.
 7. 면별 색계열·채운 위치·빈 영역과 회색 보조선을 대조한다(F-30). 단독 렌더 확인을 실제 화면 확인으로 보고하지 않는다(F-31).
 8. 라벨은 F-36~38을 따른다. 독립 label의 세로 중심과 anchor를 실측하고 원점·눈금·점 이름·함수식을 따로 대조한다. math(A)는 원본 크기 canvas, image(B/C/D)는 서버 정규화 canvas를 사용하고 제공된 source.glyphPx를 보존해 원본과 같은 표시 폭으로 대조한다. 기록에는 이번 작성 주체·방식·규칙 버전과 수정 전후 코드를 남기고, 추출 모델을 그림 작성자로 단정하지 않는다.
+9. **품질 기준(2026-11-23 사용자 지시 — 처음 쓸 때부터 지킨다. 뒤에 고치면 배치를 두 번 돈다)**:
+   - **그래프 곡선은 전부 함수식 `curve`** 로 그린다. `spline` 으로 점을 잇지 않는다. 원본에 식이 있으면 그 식, `y=f(x)` 처럼 없으면
+     원본에서 잰 절편·꼭짓점·교점을 지나는 식을 맞춰 넣고(이차 `a*(x-p)*(x-q)`, 삼차는 근·극값) 라벨은 **원본 글자 그대로** 둔다.
+     note 에 `식 맞춤: <fn>, 근거 점`. 세로선·치수 호·지시 화살표·물결 지시선은 그래프가 아니므로 대상 밖(F-44).
+   - **원본과 최대한 똑같이.** 손대는 것은 원본에 문제(크롭 잘림·옆 문항 글자 혼입)나 노이즈(스캔 얼룩·번짐·꺾임)가 있을 때뿐이고 note 에 무엇을 왜 고쳤는지 적는다.
+   - **묶음마다 접촉 시트로 아래 6가지를 본다** — ① 숫자·알파벳 위치 ② 겹쳐야 하는데 피해 간 글자(치수 글자는 점선 위) ③ 겹치면 안 되는데
+     겹친 글자(식·점 이름이 곡선·변·축 위) ④ 끝까지 안 이어진 선(라벨이 원·변을 끊음, 직선이 원본 끝점보다 짧음) ⑤ 원본보다 굵은 선·큰 점
+     ⑥ 그림 폭 대비 글자 높이 비율.
+   - **굵기 출발값(F-45)**: 가는 선·축·보조선 `strokeScale` 0.5, 굵은 주선 1.0, 점 `radius` 2. 원본의 굵은 선/가는 선 차이는 유지한다.
+     글자는 `imageSize.glyphPx` 가 9 이상일 때만 원본 비율과 비교해 `fontScale` 로 맞춘다 — 9 미만은 오측일 수 있어 줄이지 않는다(F-40).
+   - **치수 글자는 `dim` 의 `label`** 로 적는다(점선이 글자 자리에서 끊긴다). 독립 label + `lineOverlap:"allow"` 는 점선이 글자를 관통해 취소선처럼 보인다(F-46).
+   - **`A(a, b)` 같은 점 이름+좌표**는 직립 이름(anchor end)과 좌표(anchor start) 두 라벨로 나눠 `placement:"fixed"`, 사이를 원본만큼 띄운다(F-47).
+   - 동그라미 숫자(①)는 `circle` + 가운데 숫자 label, 가로선은 동그라미 양쪽에서 끊어 두 선분으로(F-48).
 
 ## 입력
 `<out>` · 구분 문자 · 문서 id · 시작 커서 · 목표 건수. (재호출이면 + 고칠 assetId 와 판정관 note)
