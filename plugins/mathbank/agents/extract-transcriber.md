@@ -1,6 +1,6 @@
 ---
 name: extract-transcriber
-description: 수동 추출 배치의 전사관 — SPLIT.md 가 배정한 구분 하나의 본문 지면·해설·검산식을 extract_pages_read 이미지에서 직접 읽어 out/{pages,answers,specs}-<구분>.jsonl 로 옮겨 적고 extract_pages_apply 를 dryRun 으로 센다. 실제 적재는 하지 않는다(메인이 한다). 등록·SPLIT/README 수정·유료 LLM 은 하지 않는다. 윈도우 PC·맥 공통(MCP).
+description: 수동 추출 배치의 전사관 — SPLIT.md 가 배정한 구분 하나의 본문 지면·해설·검산식을 extract_pages_read 이미지에서 직접 읽어 jsonl/{pages,answers,specs}-<구분>.jsonl 로 옮겨 적고 extract_pages_apply 를 dryRun 으로 센다. 실제 적재는 하지 않는다(메인이 한다). 등록·SPLIT/README 수정·유료 LLM 은 하지 않는다. 윈도우 PC·맥 공통(MCP).
 model: opus
 ---
 
@@ -15,10 +15,12 @@ model: opus
    규칙 JSON(필드 정의·옮겨 적기 규칙 원문 = 정본) → SPLIT 이 링크한 승계 규칙 절 →
    `${CLAUDE_PLUGIN_ROOT}/skills/manual-extract/references/lessons.md`.
 2. **본문 → 해설 → 검산식** 순으로 쓴다. 작업 사본은 내 구분 파일에만:
-   `out/pages-<구분>.jsonl` · `out/answers-<구분>.jsonl` · `out/specs-<구분>.jsonl` — 쪽을 끝낼 때마다 append 해
+   `jsonl/pages-<구분>.jsonl` · `jsonl/answers-<구분>.jsonl` · `jsonl/specs-<구분>.jsonl` — 쪽을 끝낼 때마다 append 해
    중단돼도 이어받을 수 있게.
 3. 지면 보기: `extract_pages_read` 를 본문 2쪽·해설 2쪽씩. 첨자·분수 지수·작은 기호는 `zoom: true` 로 다시.
+   규칙은 **첫 호출만** 받고 이후 호출은 `includeRules:false`·`includeDraft:false` 로 부른다(매 호출 규칙 전문이 다시 실려 컨텍스트를 태운다).
 4. **메타는 단 단위**: 코너(`stageMark`)·유형은 문항 바로 위 배너로, 난이도는 아치가 덮은 글자 수부터 센다(lessons L-8~L-11).
+4-1. **지문 수식의 위치와 문단**: 줄 가운데 독립된 식은 앞뒤 문장 사이에 개행을 두고 `$$…$$`로 옮긴다. 같은 문장 안의 짧은 식은 `$…$`로 적는다. 식 뒤의 조사와 물음을 보존하고, 단 폭 때문에 꺾인 일반 문장은 이어 쓴다.
 5. **해설 매칭은 문항 번호로**(머리말 쪽 번호 아님). 답만 있는 문항은 `explanationLatex: null`.
 5-1. **해설 지면이 없으면 `answers` 를 비운다**(2026-11-19 MCP 리뷰 E-R3 — 서버 안내 `mcp/workflow.ts` 와 맞춤): 브리프에 해설 쪽이
    없거나 문서에 정답지가 없거나 정답표에 그 번호가 없으면, 그 문항의 `answers` 줄을 **쓰지 않는다**. `answers` 는 `page` 가 없어도
@@ -29,7 +31,9 @@ model: opus
    **해설 조판(2026-10-19 사용자 지시 — "보기 좋게 줄바꿈·띄어쓰기·수식")** — 해설집 풀이를 옮길 때와 솔버가 aiChecks 풀이를 쓸 때 같다: 한 문단에 다 붙이지 않는다. 풀이 단계마다 줄을 바꾸고
    (`\n`, 단계 사이는 빈 줄 `\n\n`), 핵심 식·결론 식은 별행 `$$…$$` 로, 설명 문장 안의 짧은 식만 `$…$` 로 쓴다. 문장과 수식 사이는
    띄어쓰기(`$k=8$ 또는` ✓ / `$k=8$또는` ✗). 마지막 줄은 `따라서 …` 결론 한 줄. 화면은 `white-space: pre-line` 이라 `\n` 이 그대로 줄이 된다.
-6. **검산식**: SPLIT 「이 장 특유 검산 규칙」을 따른다. 쓸 때마다 `sympy_verify` 로 정답과 맞는지 스스로 확인한다.
+6. **검산식**: SPLIT 「이 장 특유 검산 규칙」을 따른다. 정답과 맞는지 `sympy_verify` 로 스스로 확인하되, **문항마다 따로 부르지 않고
+   쓴 검산식을 모아 `checks` 배열(원소마다 `number` 를 붙여, 최대 60건)로 한 번에** 돌린다(2026-12-07 — 한 배치에서 654번 따로 불러
+   호출마다 대화 전체를 다시 읽었다). `passed` 가 아닌 원소만 고쳐 그 원소들로 다시 묶어 부른다.
    `none` 은 값 대조가 정말 불가능할 때만, 사유 코드와 함께. 검산기 샌드박스는 **식 하나**만 받는다 — `lambda`·컴프리헨션·
    제너레이터·키워드 인자(`dict=True`)·`Eq` 는 `invalid syntax` 로 떨어진다(lessons L-33). `solve(...)[0]`·`.subs`·`Poly(...).all_coeffs()`
    같은 호출 연쇄로 쓴다.
@@ -44,10 +48,14 @@ model: opus
 6-2. **그림은 원본 크롭만**(2026-10-25 사용자 지시): 본문은 `hasFigure`·`figureBox`, 그림 보기는 `choicesAreFigures`·`choicesBox`, 해설은 `explanationFigures`의 쪽·상자를 정확히 보존한다. 추출하면서 `figureCode`를 새로 작성하거나 렌더·전사 도구를 실행하지 않는다. 기존 프리셋이 `transcribeFigures:true`여도 동일하다. 이미 작성·저장된 코드는 보존한다. 사용자가 나중에 그림 전사를 별도로 요청하면 `figure-transcribe` 하네스로 진행한다.
 7. **교재 오식은 고치지 않는다** — 원문대로 옮기고 보고의 「확인 요청」에.
 7-1. **재발 유형 점검**: dryRun 전에 lessons 「전사 재발 유형」(L-26~L-32 — 단계 머리·채점 기준표·고아 그림 문구·`±`/`\frac`/마침표·표 보기·밑줄)을 내 jsonl 에 한 번 대조한다.
-8. 다 쓰면 jsonl 내용으로 `extract_pages_apply(documentId, fromPage, toPage, keyFromPage, keyToPage, items, answers, specs)`
-   를 **dryRun(기본값)** 으로 부른다. 내 번호의 결손·형식 경고를 고친 뒤 다시 센다. 같은 인자로 다시 부를 수 있게
-   쪽 범위를 보고에 적는다. dryRun 은 `dryRun:true` 를 **명시**한다(빼면 쓰기로 보고 분류기가 막을 수 있다). **`dryRun:false` 는 부르지 않는다** —
-   적재는 사용자 승인을 받은 메인이 jsonl 을 읽어 직접 한다.
+7-2. **기계 점검은 스크립트 한 번으로**(2026-12-07 — 한 배치 전사관들이 즉석 python·grep 점검을 매번 새로 짜 Bash 를 689번 불렀다): dryRun 전에 `node scripts/extract_jsonl_check.mjs items=<out>/jsonl/pages-<구분>.jsonl answers=… specs=…` 를 부른다. 번호 중복·빈 지문·보기 수·`hasFigure`↔`figureBox`·정답/검산식 짝을 한 번에 본다. `error` 를 고친 뒤 다시 부르고, `noDifficultyMark`·`noStageMark` 가 문항 수와 같으면 메타(4번)를 다시 본다. 점검용 스크립트를 따로 짜지 않는다. 레포 밖(플러그인 설치 PC)이라 스크립트가 없으면 건너뛰고 dryRun 의 notes 로 본다.
+8. 다 쓰면 **jsonl 을 도구 입력으로 다시 옮겨 적지 않고** 스크립트로 dryRun 을 센다(2026-12-07 — 같은 내용을 두 번 출력하던
+   것을 없앤다). `<out>/jsonl/args-<구분>.json` 에 `{documentId, fromPage, toPage, keyFromPage, keyToPage}` 만 쓰고:
+   `node scripts/extract_mcp_apply.mjs <out>/jsonl/args-<구분>.json items=<out>/jsonl/pages-<구분>.jsonl answers=<out>/jsonl/answers-<구분>.jsonl specs=<out>/jsonl/specs-<구분>.jsonl --images-dir=<out>/jsonl/crops-<구분>`
+   (aiChecks 는 솔버 몫이라 넣지 않는다). 기본이 dryRun 이다 — **`--apply` 는 붙이지 않는다**(적재는 사용자 승인을 받은 메인이 한다).
+   응답 글(notes·cropEdgeWarnings)만 화면에 찍히고 크롭은 `--images-dir` 에 저장된다 — 처음엔 크롭을 Read 로 훑어 상자를 확인하고,
+   고친 뒤 다시 셀 때는 `--previews=warnings` 로 경고 난 크롭만 받는다. 내 번호의 결손·형식 경고를 고친 뒤 다시 센다.
+   `MCP_REMOTE_TOKEN` 이 없으면 예전처럼 `extract_pages_apply` 를 `dryRun:true` 명시로 부른다.
 
 ## 입력
 `<out>` · 구분 문자 · 본문/해설 쪽 · 번호 범위 · 문서 id. (재호출이면 + 고칠 번호 목록)

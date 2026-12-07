@@ -1,6 +1,6 @@
 ---
 name: item-qa
-description: "이미 VERIFIED 인 문항을 표본으로 뽑아 **눈가림 재풀이**로 정답표·전사 품질을 감사하는 오케스트레이터. 표본 설계(문서·정답형식·난이도·라이선스 층화, 기본 50건) → 추출관(haiku, 지문/정답 분리) → 솔버(sonnet, 정답 안 보고 풀기) → 스크립트 비교(SymPy 동치) → 불일치만 판정관(opus, 정답표 오류/전사 오류/솔버 오류 원인 가리기) → 보고서 + 수정 대상 목록. '문항 품질 감사', '검증완료 문항 표본 검사', '정답표 오류 찾아', 'VERIFIED 문항 다시 풀어 봐', '눈가림 재풀이', '정답 재검증', 'item-qa', '문항 QA 이어서/재실행', '판정관만 다시', '이 감사 마감' 요청 시 반드시 이 스킬을 사용할 것. 검수 큐(DRAFT·IN_REVIEW)의 판정·승인은 manual-extract 판정관이나 /admin/review 이고, CAS 재검산(verify_ids)·정답률 통계 기반 강등·그림 검수는 이 스킬이 아니다."
+description: "이미 VERIFIED 인 문항을 표본으로 뽑아 **눈가림 재풀이**로 정답표·전사 품질을 감사하는 오케스트레이터. 표본 설계(문서·정답형식·난이도·라이선스 층화, 기본 50건) → 추출관(haiku, 지문/정답 분리) → 솔버(sonnet, 정답 안 보고 풀기) → 스크립트 비교(SymPy 동치) → 불일치만 판정관(opus, 정답표 오류/전사 오류/솔버 오류 원인 가리기) → 보고서 + 수정 대상 목록. '문항 품질 감사', '검증완료 문항 표본 검사', '정답표 오류 찾아', 'VERIFIED 문항 다시 풀어 봐', '눈가림 재풀이', '정답 재검증', 'item-qa', '문항 QA 이어서/재실행', '판정관만 다시', '이 감사 마감' 요청 시 반드시 이 스킬을 사용할 것. 검수 큐(DRAFT·IN_REVIEW)의 판정·승인은 manual-extract 판정관이나 /admin/bank/review 이고, CAS 재검산(verify_ids)·정답률 통계 기반 강등·그림 검수는 이 스킬이 아니다."
 ---
 
 > ⚠ **플러그인판 한계**: 동치 비교 `scripts/compare_answers.py` 는 sympy 가 있는 파이썬이 필요하다. 없으면 `sympy_verify` MCP 도구로 한 건씩 대조한다.
@@ -168,7 +168,7 @@ extractor(haiku) ─► problem_get ─┬─► stems.jsonl (지문·보기·�
 "item-qa 이어서" · "문항 QA 판정관만 다시" · "이번 문항 감사 마감해 줘".
 
 **should-NOT-trigger (6, near-miss)**:
-- "검수 큐 문항 판정해서 승인까지" → `manual-extract` 판정관 / `/admin/review`(대상이 DRAFT·IN_REVIEW).
+- "검수 큐 문항 판정해서 승인까지" → `manual-extract` 판정관 / `/admin/bank/review`(대상이 DRAFT·IN_REVIEW).
 - "검산식 있는 문항 SymPy 로 다시 검산" → `verify_ids`(CAS 경로).
 - "정답률 낮은 문항 강등" → 강등 버튼(`low_correct_rate`) — 통계 기반, 재풀이 아님.
 - "그림 코드 맞는지 검수" → `figure-transcribe` 판정관.

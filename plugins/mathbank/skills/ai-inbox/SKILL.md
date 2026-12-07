@@ -19,12 +19,14 @@ description: "관리자 화면이 AI 요청함(`ai_task`)에 적어 둔 할 일�
 | ai_check | item-qa 솔버 절차(지문만 보고 풀기 — 정답표를 보지 않는다. `problem_get`·`problem_figures_read` 모두 `blind:true`). 정답표 대조는 서버가 한다 | item-qa-solver sonnet | complete `{answer, explanationLatex?}` (못 풀면 `answer:null`) |
 | specgen | `problem_get` → 식 작성 → `sympy_verify` → `verify_spec_update`(dryRun→적용) | 메인 직접(sonnet) | complete `{kind, expr, passed}` |
 | ai_review | manual-extract 판정관 절차(`review_queue_list` → `problem_get` → `review_verdicts_apply`). 추출 보완 초안(`ai_draft` 해설·유형)이 틀리면 판정에 `fix` 로 고쳐서 낸다(S3) | extract-judge opus | complete `{applied, promoted, blocked}` |
-| relation_wave | 관계 판정관(후보 → verdict) → complete 의 result 로 전달(서버가 `applyRelationJudgements`, payload 의 `batchKey`). ⚠ 2026-10-19 부터 등록 직후 자동 연결(`lib/relation-auto-link`, producer `heuristic`)이 기본이라 이 일감은 보조다. 한 문항의 유사 현황·후보는 읽기 도구 `relation_suggest`(id 또는 `#표시번호`) | 판정관 opus | complete `{judgements:[{problemId, candidateId, verdict, note}]}` |
+| relation_wave | `payload.registrationPairs`가 있으면 적힌 쌍만 `problem_get_many`로 읽고 수식 구조·조건·요구값·핵심 풀이를 비교한다. 근거가 부족하면 `unclassified`. 확장형의 `problemId`는 기초 문항. 그 외 요청은 기존 `relation_suggest` 후보 판정을 따른다. | 판정관 opus | 등록 후 요청은 `verdict: similar`와 `structure: {kind, fromRevisionId, toRevisionId}` 포함. 기존 요청은 `judgements: [{problemId, candidateId, verdict, note}]` |
 | templatize | 템플릿 JSON 작성(서버가 형식 검증 + SymPy self-check 후 DRAFT 저장) | 솔버 sonnet | complete `{templates:[{problemId, template}]}` |
 | extract_enrich | 일감의 `context`(문항·`missing`(채울 칸)·학년·`allowedConcepts`·`typeCandidates`) 읽기(그림은 `problem_get`) → **missing 이 true 인 칸만** 채운다: 유형은 `typeCandidates` 중 하나(없으면 null), 정답은 직접 풀어서(객관식은 보기 키), 해설은 **허용 개념 안에서만**(상위 학년 개념 금지). 정답이 이미 있어도 `answer` 를 적는다(서버가 대조해 틀린 답의 해설을 거른다). complete **dryRun** 으로 가드 확인 → 통과면 dryRun=false. 서버가 유형(AI 추정)·정답·해설을 채운 새 revision(DRAFT·`ai_draft`)을 만든다 | 메인 또는 솔버 sonnet | complete `{questionTypeId, answer, explanationLatex, usedConceptNodeIds:[id…], verify?:{kind,expr}}` |
 | derive(extend) · rephrase · generate | 모델이 초안 작성, **저장은 하지 않는다** → result 로 전달(교사가 배너에서 골라 기존 save 라우트로 저장) | 메인 또는 솔버(심화·생성은 opus) | complete `{items[]}` / `{candidates[]}` |
 
 스킬 없는 클라이언트용으로 `ai_task_next` 응답의 일감마다 이 표의 최소 절차(`nextSteps`)와 결과 모양(`resultShape`)이 붙는다 — 원천 `mcp/workflow.ts` 의 `AI_TASK_GUIDES`. **이 표를 고치면 그쪽도 맞춘다**(2026-10-21).
+
+다른 도구 응답의 `nextStep`(사용자에게 말할 한 줄)·`nextSteps`(절차)도 따른다.
 
 complete 는 **항상 dryRun 먼저**(기본값) — `valid:true` 를 확인하고 `dryRun:false` 로 닫는다. `valid:false` 면 issues 를 보고 고치거나 `ai_task_fail`.
 

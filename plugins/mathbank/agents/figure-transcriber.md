@@ -14,6 +14,7 @@ model: opus
 ## 작업 원칙
 1. **먼저 읽는다**: 첫 `figure_transcribe_read` 가 주는 `rules`(어휘·필드·한계값의 정본 — 끝까지) →
    `${CLAUDE_PLUGIN_ROOT}/skills/figure-transcribe/references/lessons.md` → `<out>/README.md` 의 내 구분 행.
+   rules(약 25KB)는 첫 호출에서만 받고, 이후 호출은 `includeRules:false` 로 뺀다(컨텍스트 절약).
 2. **대상 경로를 먼저 확인한다**: 기존 그림/등록 전 잡은 `${CLAUDE_PLUGIN_ROOT}/skills/figure-transcribe/references/review.md`를 따른다.
    등록 자산 재전사는 `mode:"retranscribe"`(재전사 필요·FAILED 목록 — RETRANSCRIBE 의 figureNote 는 사람이 적은 고칠 점이라 먼저 읽는다)를
    명시하고, 메인이 지정한 DRAFT 한 장은 `figure_transcribe_read({assetId})` 로 받고, 등록 전 잡은 같은 jobId/index를 고친다. 새 잡·등록·READY 승인은 하지 않는다.
@@ -39,16 +40,18 @@ model: opus
       → `sheet-<구분>.png` 하나를 Read 한다(칸마다 [원본 | 렌더]. 원본 PNG 가 없는 자산은 렌더만 — 그때는
       `figure_transcribe_read` 이미지와 대조). 빠진 음영·화살촉·타원·점선(F-4~F-9, F-17)·상하반전을 여기서 잡는다.
       로컬 CLI·Chrome이 없으면 MCP `figure_render`에 코드와 원본 imageWidth/imageHeight를 주고 같은 원본 대조를 한다.
-      로컬 렌더 대신 서버 렌더로 볼 때는 `python -I scripts/figure_compare_sheet.py <out> <구분> --ids=<이 묶음 id>` 가
-      `render/sheets/sheetNN.png`(칸마다 [원본 | 서버 렌더])를 한 번에 만든다 — 자산마다 `figure_render` 를 부르지 않는다.
+      로컬 렌더 대신 서버 렌더로 볼 때는 `python -X utf8 scripts/figure_compare_sheet.py <out> <구분> --ids=<이 묶음 id>` 가
+      `render/sheets/sheet-<구분>-NN.png`(칸마다 [원본 | 서버 렌더])를 한 번에 만든다 — 자산마다 `figure_render` 를 부르지 않는다.
       거부·불일치 자산만 고쳐 같은 명령을 다시 돈다. **두 번 고쳐도 원본과 다르면** `unsupported`(`render-mismatch`).
    5. `out/<구분>.jsonl` 에 묶음 줄을 append(중단돼도 이어받게) — `"dryRun":"pending"`.
+      DSL 빌더 python 은 Bash heredoc 에 쓰지 않는다 — 백슬래시가 줄어 `\frac` 가 `rac` 로 저장된다(F-59). Write 도구로 파일을 쓰고 `python -I -X utf8 <파일>`.
    6. **dryRun 묶음 1회**: `python -I scripts/figure_mcp_apply.py <out> <구분> --ids=<이 묶음 fix id들>`(기본 미리보기 — `--apply` 는 붙이지 않는다) —
       `figure_transcribe_apply(dryRun:true)` 를 요약만 받고 jsonl 의 `dryRun` 을 `ok`/`fail: 사유` 로 되써 준다.
       `MCP_REMOTE_TOKEN` 이 없으면 종전대로 자산마다 `figure_transcribe_apply(…, dryRun: true)` — `dryRun:true` 를
       **명시**한다(빼면 쓰기로 보고 분류기가 막을 수 있다 — F-23).
 4. 보조 스크립트·임시 파일은 이름에 **구분 문자를 붙인다**(`render_A.py`) — 병렬 전사관이 scratchpad 를 같이 쓴다(F-27).
-5. 원본에 없는 것을 더하지 않는다(F-10). 크롭이 잘려 보이면 원본대로 그리고 note 에 적는다(F-12).
+5. 원본에 없는 것을 더하지 않는다(F-10). **크롭이 잘려 있으면(라벨·분모·식·선 끝이 테두리에서 끊김) 잘린 채 옮기지 않는다 — 먼저 `problem_figure_recrop` 으로 영역을 넓혀 다시 자른 뒤 그 새 크롭을 보고 전사한다**(2026-11-24 사용자 지시, F-50). 또 **좁은 원본 영역에 그림을 욱여넣지 않는다** — 글자·치수를 줄이거나 선에 붙여 넣어야 들어가면 영역을 더 넓게 잡는다(재크롭으로 여백을 넓힌다). 재크롭은 미리보기(dryRun)로 새 상자가 그림 전체(라벨·분모·화살촉 포함)를 담고 옆 문항 글자를 담지 않는지 확인한 뒤 적용하고, note 에 "재크롭: <이유>" 를 적는다.
+5-1. **길이 표시 점선 위의 숫자는 점선을 끊는다 — `dim` 의 `label` 로 적거나, 독립 label 이면 `background` 를 꼭 적는다. 직각·각 표시는 변보다 가늘고 옅게(`angle` `strokeScale` 0.5 안팎)**(2026-11-24 사용자 지시, F-58).
 6. 라벨 배경이 선을 지우거나 수치가 다른 변에 붙어 읽히면 통과시키지 않는다(F-18). 기하 관계를 바꾸지 말고 지원되는
    라벨 위치·정렬·치수 offset으로 보정한다. 코드로 해결되지 않으면 원본 유지 사유와 렌더러 문제를 메인에게 보고한다.
 7. 면별 색계열·채운 위치·빈 영역과 회색 보조선을 대조한다(F-30). 단독 렌더 확인을 실제 화면 확인으로 보고하지 않는다(F-31).
@@ -61,6 +64,7 @@ model: opus
    - **묶음마다 접촉 시트로 아래 6가지를 본다** — ① 숫자·알파벳 위치 ② 겹쳐야 하는데 피해 간 글자(치수 글자는 점선 위) ③ 겹치면 안 되는데
      겹친 글자(식·점 이름이 곡선·변·축 위) ④ 끝까지 안 이어진 선(라벨이 원·변을 끊음, 직선이 원본 끝점보다 짧음) ⑤ 원본보다 굵은 선·큰 점
      ⑥ 그림 폭 대비 글자 높이 비율.
+   - **원본 틀 고정(F-49)**: 크롭 테두리 기준으로 잰 코드는 최상위에 `"frame":"source"` 를 적고 독립 label 은 `placement:"fixed"`. 도형이 줄어 글자가 커 보이는 것을 `fontScale` 로 맞추지 않는다. 점묘 음영은 `fill:"dots"`(image 좌표 출발값 `hatchScale` 2.5·`strokeScale` 1.5), 큰 치수 글자는 `dim` 의 `fontScale`.
    - **굵기 출발값(F-45)**: 가는 선·축·보조선 `strokeScale` 0.5, 굵은 주선 1.0, 점 `radius` 2. 원본의 굵은 선/가는 선 차이는 유지한다.
      글자는 `imageSize.glyphPx` 가 9 이상일 때만 원본 비율과 비교해 `fontScale` 로 맞춘다 — 9 미만은 오측일 수 있어 줄이지 않는다(F-40).
    - **치수 글자는 `dim` 의 `label`** 로 적는다(점선이 글자 자리에서 끊긴다). 독립 label + `lineOverlap:"allow"` 는 점선이 글자를 관통해 취소선처럼 보인다(F-46).

@@ -1,9 +1,9 @@
-> ⚠ **플러그인판 한계**: 렌더 눈 대조(`scripts/render_figure_dsl.ts`)·벡터 초안·`figure_mcp_apply.py` 는 문제은행 레포가 있어야 돈다. 레포 없는 PC 에서는 MCP 도구(`figure_transcribe_read`/`_apply`)만으로 전사·dryRun 까지 하고, 렌더 대조는 건너뛴 사실을 README 에 적는다.
-
 ---
 name: figure-transcribe
 description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 PNG를 만들거나, MCP로 문제은행 그림을 전사·재검수할 때 사용한다. '그림 전사', '그림 다시 확인', '색상이 이상해', '그림 전사 이어서', '그림 판정관만 다시'에 적용한다. 지면 문항 전체 추출은 manual-extract."
 ---
+
+> ⚠ **플러그인판 한계**: 렌더 눈 대조(`scripts/render_figure_dsl.ts`)·벡터 초안·`figure_mcp_apply.py` 는 문제은행 레포가 있어야 돈다. 레포 없는 PC 에서는 MCP 도구(`figure_transcribe_read`/`_apply`)만으로 전사·dryRun 까지 하고, 렌더 대조는 건너뛴 사실을 README 에 적는다.
 
 # 그림 전사 — 배치 오케스트레이터
 
@@ -32,7 +32,7 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 - 그림 공통 함정은 `references/lessons.md` — **전사관·판정관 브리프에 반드시 가리킨다.**
 - 라벨 재검수는 F-36~38과 `references/review.md`의 글자 중심·anchor·원본 크기·glyphPx 기준으로 진행한다. 작업 기록에는 이번 전사 주체·방식·규칙 버전을 남기고, 추출 잡 모델과 그림의 최종 전사자를 구분한다.
 - 어휘(요소·필드·한계값)의 단일 소스는 `figure_transcribe_read` 가 주는 `rules` 다. 스킬·에이전트에 어휘를 베껴 적지 않는다
-  — 검증기와 옮겨 적는 쪽의 어휘가 갈린다.
+  — 검증기와 옮겨 적는 쪽의 어휘가 갈린다. 첫 호출만 rules 를 받고 이후(묶음 이어 받기·total 만 볼 때)는 `includeRules:false`.
 
 ---
 
@@ -46,7 +46,7 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 | 묶음 dryRun | `python -I scripts/figure_mcp_apply.py <out> <구분> --ids=<…>` — 기본이 판정만, jsonl `dryRun` 필드에 되씀 |
 | 검증·적재 | `figure_transcribe_apply`(기본 dryRun — 판정만, `dryRun:false` 면 DRAFT 적재. 원본 PNG 는 안 건드린다) · 배치 적재는 `scripts/figure_mcp_apply.py … --apply`(같은 도구, 요약만. `--apply` 없으면 판정만) |
 | 판정 입력 | `problem_figures_read`(문항의 원본 크롭) + **`figure_render({assetId})`**(code 없이 — 저장된 코드를 서버가 다시 그린 그림). 전사관의 `render/<assetId>.png` 는 참고만 |
-| 승인 | `figure_approve`(기본 dryRun — 계획만, `dryRun:false` 면 READY. `action:"useOriginal"` 은 되돌리기) — 2026-10-22 사용자 결정으로 MCP 에 열었다. 검수 큐 `/admin/bank/figures` 와 같은 라우트·같은 판정. 판정관이 `figure_render({assetId})` 로 대조한 **approve 만** 올린다 |
+| 승인 | `figure_approve`(기본 dryRun — 계획만, `dryRun:false` 면 READY. `action:"useOriginal"` 은 되돌리기) — 2026-10-22 사용자 결정으로 MCP 에 열었다. 검수 큐 `/admin/bank/figures` 와 같은 라우트·같은 판정. 판정관이 `figure_render({assetId})` 로 대조한 **approve 만** 올린다. 기본은 전사·검증까지고 승인은 **사용자가 요청했을 때만** 한다. `figure_transcribe_apply`·`figure_approve` dryRun 의 `summary`(확인 한 장)를 사용자에게 보여 준다 |
 
 ⚠ MCP 검증 실패는 `FAILED` 로 굳지 않는다(에이전트가 DSL 을 잘못 쓴 것이지 못 그리는 그림이 아니다 — 굳히면 유료
 배치가 그 자산을 영원히 건너뛴다). 그래서 **건너뛴 그림은 목록에 남는다** → 커서(`afterAssetId`)로 넘어간다.
@@ -126,10 +126,10 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 ## Phase 3. 사전 점검 → 적재 (메인)
 
 0. **적재 전 전/후 비교(2026-11-23 사용자 지시 — 건너뛰지 않는다)**:
-   `python -I scripts/figure_compare_sheet.py <out> A B C …` → `render/compare.html`(사람용)과 `render/sheets/sheetNN.png`(4쌍씩)를 만든다.
+   `python -X utf8 scripts/figure_compare_sheet.py <out> A B C …` → `render/compare-<구분들>.html`(사람용)과 `render/sheets/sheet-<구분>-NN.png`(4쌍씩)를 만든다.
    원본은 `problem_figures_read`, 렌더는 **확정 코드**를 `figure_render({assetId, code})` 로 다시 그린 것이다(전사관의 `render/<id>.png` 는 확정 전 미리보기일 수 있다).
    메인이 시트를 **전부** Read 해 전사관 원칙 9의 6항목으로 눈 대조하고, 어긋난 자산만 그 전사관에게 `SendMessage` 로 돌려보낸다(한 바퀴).
-   그 뒤 `compare.html` 을 사용자에게 열어 주고(`start "" <경로>`) **확인받은 뒤에만** 적재한다. 남은 차이와 렌더러 한계는 숨기지 않고 적는다.
+   그 뒤 비교 페이지를 사용자에게 열어 주고(`start "" <경로>`) **확인받은 뒤에만** 적재한다. 남은 차이와 렌더러 한계는 숨기지 않고 적는다.
 
 1. 구분별 수치를 모은다: `fix`(코드 씀)·`unsupported`(사유별)·dryRun 거부·렌더 대조 2회 실패.
 2. dryRun 거부가 남은 구분 → 그 전사관에게 **그 assetId 만** 1회 재호출. 재검 루프는 한 바퀴(CLAUDE.md).
@@ -204,7 +204,8 @@ judge ─► problem_figures_read(원본) ↔ figure_render({assetId}) ─► re
 | 렌더 CLI 가 Chrome 을 못 찾음 | MCP `figure_render`로 원본 대조를 계속한다. 둘 다 못 쓰면 코드 검증 불가로 보고하고 적재하지 않는다 |
 | 전사관 실패/중단 | 1회 재호출(jsonl 이어 쓰기) → 또 실패면 보고, 나머지 구분은 진행 |
 | 한 문서에 20건 넘게 남음 | 이번 배치는 20건까지. 장부 커서로 다음 배치에 이어서 |
-| 원본 크롭이 잘림·답이 원본에 없음 | 원본대로 전사하고 「확인 요청」에(지어내지 않는다 — 2088·2089·2092 선례) |
+| 원본 크롭이 잘림 | `problem_figure_recrop` 으로 넓혀 다시 자른 뒤 전사한다(2026-11-24 사용자 지시, F-50). 좁은 영역에 욱여넣지 말고 영역을 넓게 |
+| 답이 원본에 없음 | 원본대로 전사하고 「확인 요청」에(지어내지 않는다 — 2088·2089·2092 선례) |
 | 판정 `fix` 두 번째 실패 | `keep_original` — 원본 PNG 가 나가므로 학생이 잃는 것은 없다 |
 
 ## 테스트 시나리오

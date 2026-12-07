@@ -71,8 +71,14 @@
 - **L-36** 배치 산출은 `jsonl/` 폴더에 쓴다 — `.claude/settings.local.json` 의 `Read(out/**)`·`Read(data/**)` 거부 규칙이 **이름이 같은 모든 폴더**에 걸려 `out/` 에 쓴 파일을 메인·솔버가 못 읽는다(2026-10-22 쎈 공통수학1).
 - **L-37** 적재는 **쪽 단위 묶음(≤14KB·≤20문항)** 으로 나눠 `extract_pages_apply` 를 여러 번 부른다 — 한 번에 100건을 손으로 옮기면 잘리거나
   JSON 이 깨져 분류기가 중단한다(2026-10-22). 스크립트로 `pages/answers/specs/aichecks` 를 문항 번호로 묶어 쪽별 JSON 을 만들고(이어짐 줄은 앞 해설 줄에 붙여 같은 묶음),
-  그 파일 내용을 **그대로** 인자로 싣는다. JSON-RPC 스크립트로 MCP 를 직접 치는 우회는 분류기가 막는다 — 도구를 직접 부른다. aiChecks 의 `page` 는 문항 본문 쪽과 같아야 붙는다.
+  그 파일 내용을 **그대로** 인자로 싣는다. 즉석 JSON-RPC 스크립트로 MCP 를 직접 치는 우회는 분류기가 막았다. 2026-12-07 부터는 레포의 `scripts/extract_mcp_apply.mjs`(jsonl 을 파일째 보냄, 기본 dryRun)를 쓴다 — 이것도 막히면 도구를 직접 부른다. aiChecks 의 `page` 는 문항 본문 쪽과 같아야 붙는다.
 - **L-38** 검산기 답 파서 한계(2026-10-22): `±` 와 근호·허수가 섞인 답, 답 속 `\le`, 부등식 범위 답은 파싱 실패 → `none(range/expression)` 으로 두고 판정관·메인이 손으로 푼다.
   `min`·`Naturals`·`Integers`·`Range`·`.dot`·`.T`·`det()` 는 샌드박스가 막는다(행렬식은 성분 곱으로 풀어 쓴다). 행렬 답 자체는 비교하지 않으니 `none(expression)` 또는 성분/합 값으로 검산.
 - **L-39** 답지 없는 이중풀이 배치에서 2차 솔버는 배치 폴더 README·진행 로그도 열 수 있다 — README 「확인 요청」에 1차 답 값을 쓰면 눈가림이 깨진다(2026-11-01 학교기출 133-22·135-18). 2차 풀이가 끝나기 전엔 README 에 답 값을 쓰지 말고, 2차 브리프에 "README 도 열지 않는다"를 넣는다. 깨진 건은 aiCrossCheck 로 넣지 말고 새 솔버로 재확인.
 - **L-40** specs `noneReason` 은 9어휘(parser·counting·proposition·proof·approx·range·multi·expression·other)만 받는다 — "count: 설명" 처럼 쓰면 적재가 400 으로 통째 실패한다. 설명은 note 에. 답지가 없어 answers 가 비어도 같은 호출의 aiChecks 가 정답을 채운 뒤 specs 를 붙인다 — aiChecks 없이 적재하면 specs 가 noAnswer 로 버려진다(2026-11-19 확인, `attachManualEvidence`).
+- **L-41** `extract_pages_apply` answers 의 `explanationFigures` 는 적재 때 저장되지 않는다(2026-11-30 확통 4권). 등록 **전에** `extract_job_items_update` 로 넣는다. 등록 뒤에 발견하면 `problem_figure_attach(slot explanation)` → DRAFT 로 내려가니 `verify_ids`·`review_approve` 를 다시 돈다. 그림 상자 높이가 약 25 이하면 "박스 없음" 으로 처리된다.
+- **L-42** Bash heredoc 으로 jsonl·json 을 쓰면 LaTeX 행 구분 `\` 가 `\` 로 줄어든다(2026-11-30 마플 확통 z표 59건 — 승인 뒤 발견해 `allowVerified` 로 고치고 재승인). 데이터 파일은 Write 도구로 쓰고, 적재 전 `\begin{array}`·`cases` 행 구분을 grep 으로 확인한다.
+- **L-43** `problem_archive` 는 VERIFIED 만 RETIRED 로 옮긴다 — 교재 자체 오류로 승인 못 한 DRAFT 는 보관되지 않고(skipped), DRAFT 는 원래 출제 풀에 안 들어가니 그대로 둔다. 사유는 배치 판정 jsonl 에 남긴다.
+- **L-44** `extract_pages_apply` answers 는 `numberLabel` 키로 번호를 준다 — `number` 로 주면 정답표 매칭이 0 이고 aiCheck 답이 정답으로 들어간다(2026-12-01 개념플러스 132쪽 8건, `extract_job_items_update answerSource:"key"` 로 복구). dryRun 의 answerKeyCount 를 꼭 본다.
+- **L-45** 잡의 난이도 규칙은 잡을 만들 때의 preset 으로 고정된다 — preset 을 바꾼 뒤 옛 잡에 `appendJobId` 로 이어 실으면 새 규칙 난이도가 안 붙어 전부 blockedByNoDifficulty(2026-12-01 개념플러스 2714~2717). preset 을 바꿨으면 새 잡으로 시작하거나 판정관이 band 를 넣는다.
+- **L-46** 해설 PDF 한 쪽에 다음 소단원 정답표가 함께 실리는 책은 소단원별 "aichecks→key" 순서로도 눈가림이 깨진다 — 앞 소단원 key 마지막 쪽을 열기 전에 다음 소단원 aichecks 까지 끝내거나, 깨졌으면 그 소단원은 별도 솔버가 푼다(2026-12-01 개념플러스 유형편 s07·s12).
