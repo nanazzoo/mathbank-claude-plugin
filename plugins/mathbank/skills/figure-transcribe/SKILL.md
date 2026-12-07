@@ -55,6 +55,7 @@ description: "로컬 PDF와 쪽 범위에서 원본 크롭·그림 DSL·렌더 P
 
 ## Phase 0. 컨텍스트 확인 (메인)
 
+0. **신규 전사는 출제 때만**(2026-12-07 사용자 결정): 사용자가 문서·잡 단위 배치를 직접 요청하지 않았으면 시험지·교재에 든 문항만 — `figure_transcribe_read({examId})`(교재는 장마다 그 장 학습지 examId). 미전사 전체를 문서별로 도는 배치는 사용자가 요청할 때만 한다.
 0. **대상 분기**: 신규 자산 / 재전사(「재전사 필요」 RETRANSCRIBE·FAILED — `mode:"retranscribe"` 목록. DRAFT 는 목록에 없고
    한 장 지정 `figure_transcribe_read({assetId})` 로만) / 등록 전 추출 잡을 구분한다. 기존 그림 재검수는
    [references/review.md](references/review.md)의 도구 경로로 바로 진행한다. READY는 읽고 차이를 보고할 뿐 덮어쓰지 않는다.
