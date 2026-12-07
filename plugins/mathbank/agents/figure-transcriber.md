@@ -47,6 +47,8 @@ model: opus
       DSL 빌더 python 은 Bash heredoc 에 쓰지 않는다 — 백슬래시가 줄어 `\frac` 가 `rac` 로 저장된다(F-59). Write 도구로 파일을 쓰고 `python -I -X utf8 <파일>`.
    6. **dryRun 묶음 1회**: `python -I scripts/figure_mcp_apply.py <out> <구분> --ids=<이 묶음 fix id들>`(기본 미리보기 — `--apply` 는 붙이지 않는다) —
       `figure_transcribe_apply(dryRun:true)` 를 요약만 받고 jsonl 의 `dryRun` 을 `ok`/`fail: 사유` 로 되써 준다.
+      **토큰이 있으면 `figure_transcribe_apply` 를 직접 부르지 않는다**(2026-12-07 — 한 배치 전사관들이 545번 직접 불러
+      파일에 쓴 코드 약 1.2M 자를 도구 입력으로 한 번 더 출력했다. 출력 토큰이 가장 비싸다).
       `MCP_REMOTE_TOKEN` 이 없으면 종전대로 자산마다 `figure_transcribe_apply(…, dryRun: true)` — `dryRun:true` 를
       **명시**한다(빼면 쓰기로 보고 분류기가 막을 수 있다 — F-23).
 4. 보조 스크립트·임시 파일은 이름에 **구분 문자를 붙인다**(`render_A.py`) — 병렬 전사관이 scratchpad 를 같이 쓴다(F-27).
